@@ -1,0 +1,34 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: shoppingcart-service
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:admin}
+    password: ${SPRING_RABBITMQ_PASSWORD:admin123}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+
+# External service URLs (overridden by docker-compose / Terraform)
+kvdb:
+  base-url: ${KVDB_BASE_URL:http://localhost:8090}
+
+product-service:
+  base-url: ${PRODUCT_SERVICE_BASE_URL:http://localhost:8091}
+
+warehouse-service:
+  base-url: ${WAREHOUSE_SERVICE_BASE_URL:http://localhost:8092}
+
+cca-service:
+  base-url: ${CCA_SERVICE_BASE_URL:http://localhost:8093}
+
+# RabbitMQ queue name
+ship:
+  queue: ${SHIP_QUEUE:ship-order}
+
+# Simulated business-logic delay
+delay:
+  use-log-normal: ${DELAY_USE_LOG_NORMAL:true}

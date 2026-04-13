@@ -1,0 +1,241 @@
+# CS6650 Assignment 5 — Local Development Environment
+#
+# Start:  docker compose up -d
+# Stop:   docker compose down
+# Logs:   docker compose logs -f <service-name>
+#
+# Build all images first:
+#   docker compose build
+#
+# Product DB cluster:  Leader-Follower, N=3, W=3/R=1 (strong write, fast read)
+# Cart DB cluster:     Leader-Follower, N=3, W=1/R=1 (fast write, eventual read)
+#
+# For AWS deployment with N=5, use docker-compose.aws.yml override.
+# =========================================================================
+
+services:
+
+  # ── RabbitMQ broker ─────────────────────────────────────────────────
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin123
+    networks:
+      - ecommerce
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  # ── Product KV Database Cluster (Leader-Follower, W=3/R=1) ─────────
+  product-db-leader:
+    build:
+      context: .
+      dockerfile: database-node/Dockerfile
+    container_name: product-db-leader
+    environment:
+      MODE: "leader-follower"
+      ROLE: "leader"
+      NODE_ID: "product-leader"
+      WRITE_QUORUM_SIZE: "3"
+      READ_QUORUM_SIZE: "1"
+      FOLLOWER_URLS: "http://product-db-f1:8080,http://product-db-f2:8080"
+    ports:
+      - "9001:8080"
+    networks:
+      - ecommerce
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  product-db-f1:
+    build:
+      context: .
+      dockerfile: database-node/Dockerfile
+    container_name: product-db-f1
+    environment:
+      MODE: "leader-follower"
+      ROLE: "follower"
+      NODE_ID: "product-follower-1"
+    networks:
+      - ecommerce
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  product-db-f2:
+    build:
+      context: .
+      dockerfile: database-node/Dockerfile
+    container_name: product-db-f2
+    environment:
+      MODE: "leader-follower"
+      ROLE: "follower"
+      NODE_ID: "product-follower-2"
+    networks:
+      - ecommerce
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  # ── Cart KV Database Cluster (Leader-Follower, W=1/R=1) ────────────
+  cart-db-leader:
+    build:
+      context: .
+      dockerfile: database-node/Dockerfile
+    container_name: cart-db-leader
+    environment:
+      MODE: "leader-follower"
+      ROLE: "leader"
+      NODE_ID: "cart-leader"
+      WRITE_QUORUM_SIZE: "1"
+      READ_QUORUM_SIZE: "1"
+      FOLLOWER_URLS: "http://cart-db-f1:8080,http://cart-db-f2:8080"
+    ports:
+      - "9002:8080"
+    networks:
+      - ecommerce
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  cart-db-f1:
+    build:
+      context: .
+      dockerfile: database-node/Dockerfile
+    container_name: cart-db-f1
+    environment:
+      MODE: "leader-follower"
+      ROLE: "follower"
+      NODE_ID: "cart-follower-1"
+    networks:
+      - ecommerce
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  cart-db-f2:
+    build:
+      context: .
+      dockerfile: database-node/Dockerfile
+    container_name: cart-db-f2
+    environment:
+      MODE: "leader-follower"
+      ROLE: "follower"
+      NODE_ID: "cart-follower-2"
+    networks:
+      - ecommerce
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  # ── CCA Service ─────────────────────────────────────────────────────
+  cca:
+    build:
+      context: .
+      dockerfile: cca-service/Dockerfile
+    container_name: cca
+    ports:
+      - "8083:8080"
+    environment:
+      DELAY_USE_LOG_NORMAL: "true"
+    networks:
+      - ecommerce
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  # ── Warehouse Service ───────────────────────────────────────────────
+  warehouse:
+    build:
+      context: .
+      dockerfile: warehouse-service/Dockerfile
+    container_name: warehouse
+    ports:
+      - "8082:8080"
+    environment:
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: admin
+      SPRING_RABBITMQ_PASSWORD: admin123
+      SHIP_QUEUE: ship-order
+      CONSUMER_CONCURRENCY: 4
+      DELAY_USE_LOG_NORMAL: "true"
+    depends_on:
+      - rabbitmq
+    networks:
+      - ecommerce
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  # ── Product Service ─────────────────────────────────────────────────
+  product-service:
+    build:
+      context: .
+      dockerfile: product-service/Dockerfile
+    container_name: product-service
+    ports:
+      - "8081:8080"
+    environment:
+      KVDB_BASE_URL: http://product-db-leader:8080
+      DELAY_USE_LOG_NORMAL: "true"
+    depends_on:
+      - product-db-leader
+      - product-db-f1
+      - product-db-f2
+    networks:
+      - ecommerce
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  # ── ShoppingCart Service ────────────────────────────────────────────
+  shoppingcart:
+    build:
+      context: .
+      dockerfile: shoppingcart-service/Dockerfile
+    container_name: shoppingcart
+    ports:
+      - "8080:8080"
+    environment:
+      KVDB_BASE_URL: http://cart-db-leader:8080
+      PRODUCT_SERVICE_BASE_URL: http://product-service:8080
+      WAREHOUSE_SERVICE_BASE_URL: http://warehouse:8080
+      CCA_SERVICE_BASE_URL: http://cca:8080
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: admin
+      SPRING_RABBITMQ_PASSWORD: admin123
+      SHIP_QUEUE: ship-order
+      DELAY_USE_LOG_NORMAL: "true"
+    depends_on:
+      - rabbitmq
+      - cca
+      - warehouse
+      - product-service
+      - cart-db-leader
+    networks:
+      - ecommerce
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+networks:
+  ecommerce:
+    driver: bridge

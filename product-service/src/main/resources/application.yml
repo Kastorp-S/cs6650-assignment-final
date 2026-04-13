@@ -1,0 +1,14 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: product-service
+
+# KV database cluster URL (Product cluster)
+kvdb:
+  base-url: ${KVDB_BASE_URL:http://localhost:8090}
+
+# Simulated business-logic delay
+delay:
+  use-log-normal: ${DELAY_USE_LOG_NORMAL:true}

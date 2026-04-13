@@ -1,0 +1,27 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: warehouse-service
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:admin}
+    password: ${SPRING_RABBITMQ_PASSWORD:admin123}
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: ${CONSUMER_PREFETCH:50}
+
+# RabbitMQ queue name
+ship:
+  queue: ${SHIP_QUEUE:ship-order}
+
+# Consumer thread pool
+consumer:
+  concurrency: ${CONSUMER_CONCURRENCY:4}
+
+# Simulated business-logic delay
+delay:
+  use-log-normal: ${DELAY_USE_LOG_NORMAL:true}
